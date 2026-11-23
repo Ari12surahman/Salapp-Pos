@@ -1027,13 +1027,13 @@ export default function PosPage() {
       // amount yang dikirim ke backend adalah cartTotal (net yang harus diterima warung)
       const amount = cartTotal;
 
-      if (type === 'qris' && amount < 500) {
-        toast.error("Pembayaran QRIS minimal Rp 500.");
+      if (type === 'qris' && amount < 1000) {
+        toast.error("Pembayaran QRIS minimal Rp 1.000 (ketentuan WijayaPay).");
         setPakasirData(prev => ({ ...prev, loading: false, step: 'CHOOSE_METHOD' }));
         return;
       }
       if (type !== 'qris' && amount < 10000) {
-        toast.error("Pembayaran Virtual Account / Gerai Retail minimal Rp 10.000. Untuk total di bawah Rp 10.000 (mulai Rp 500) silakan pilih QRIS.");
+        toast.error("Pembayaran Virtual Account / Gerai Retail minimal Rp 10.000. Untuk total Rp 1.000 - Rp 9.999 silakan pilih QRIS.");
         setPakasirData(prev => ({ ...prev, loading: false, step: 'CHOOSE_VA' }));
         return;
       }
