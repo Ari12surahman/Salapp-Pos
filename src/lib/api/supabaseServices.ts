@@ -534,12 +534,30 @@ export const supabaseServices = {
       }
     }
 
-    const trxId = "TRX-" + new Date().getTime();
+    // Idempotency guard: jika orderId (QRIS/VA) sudah pernah tersimpan (oleh webhook atau polling sebelumnya), jangan simpan dobel!
+    if (payload.orderId) {
+      const { data: existingTrx } = await supabase
+        .from('Transaksi')
+        .select('TrxID')
+        .eq('TrxID', payload.orderId)
+        .maybeSingle();
+      if (existingTrx) {
+        return { status: 'success', data: { trxId: payload.orderId }, trxId: payload.orderId, alreadySaved: true };
+      }
+    }
+
+    const trxId = payload.orderId || ("TRX-" + new Date().getTime());
     const { error } = await supabase.from('Transaksi').insert({
       TrxID: trxId, Waktu: new Date().toISOString(), SantriID: payload.santriId, WarungID: payload.warungId || "UNKNOWN",
       TotalHarga: payload.total, Metode: payload.method || "Tunai", StatusAmbil: "Sudah Diambil", Catatan: "", StatusPencairan: "Belum Diajukan"
     });
-    if (error) return { status: 'error', message: error.message };
+    if (error) {
+      // Jika bentrok primary key TrxID (race condition tepat bersamaan dengan webhook), anggap sukses tanpa duplikasi
+      if (payload.orderId && (error.code === '23505' || String(error.message || '').toLowerCase().includes('duplicate'))) {
+        return { status: 'success', data: { trxId: payload.orderId }, trxId: payload.orderId, alreadySaved: true };
+      }
+      return { status: 'error', message: error.message };
+    }
 
     for (const item of payload.items) {
       await supabase.from('DetailTransaksi').insert({

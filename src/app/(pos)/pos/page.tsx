@@ -203,6 +203,17 @@ export default function PosPage() {
   });
   const [pakasirTimeLeft, setPakasirTimeLeft] = useState(900);
   const pollingRef = useRef<NodeJS.Timeout | null>(null);
+  const pollingInFlightRef = useRef(false);
+  const settledOrdersRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    return () => {
+      if (pollingRef.current) {
+        clearInterval(pollingRef.current);
+        pollingRef.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     let timer: any;
@@ -877,7 +888,7 @@ export default function PosPage() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [pinModalOpen, enteredPin, pendingBuyer, buyerData]);
 
-  const processCheckout = async (method = 'Tunai', specificBuyerId?: string) => {
+  const processCheckout = async (method = 'Tunai', specificBuyerId?: string, orderId?: string) => {
     setIsProcessing(true);
     try {
       const activeSantriId = specificBuyerId || buyerId || "GUEST";
@@ -895,6 +906,7 @@ export default function PosPage() {
       }
 
       const payload = {
+        ...(orderId ? { orderId } : {}),
         santriId: exactNis,
         warungId: (user?.warungId === 'ALL' && cart.length > 0) ? (cart[0].warungId || 'ALL') : (user?.warungId || "UNKNOWN"),
         method: method,
@@ -951,9 +963,17 @@ export default function PosPage() {
   };
 
   const pollPakasirStatus = (orderId: string, amount: number, currentMethod: string) => {
-    if (pollingRef.current) clearInterval(pollingRef.current);
-    
+    if (pollingRef.current) {
+      clearInterval(pollingRef.current);
+      pollingRef.current = null;
+    }
+    pollingInFlightRef.current = false;
+
     pollingRef.current = setInterval(async () => {
+      // Cegah overlapping request & cegah checkout dobel untuk orderId yang sama
+      if (pollingInFlightRef.current || settledOrdersRef.current.has(orderId)) return;
+      pollingInFlightRef.current = true;
+
       try {
         const res = await fetch('/api/wijayapay', {
           method: 'POST',
@@ -962,14 +982,27 @@ export default function PosPage() {
         }).then(r => r.json());
         
         if (res?.isPaid || res?.status === 'SUCCESS') {
-          if (pollingRef.current) clearInterval(pollingRef.current);
+          if (settledOrdersRef.current.has(orderId)) return;
+          settledOrdersRef.current.add(orderId);
+
+          if (pollingRef.current) {
+            clearInterval(pollingRef.current);
+            pollingRef.current = null;
+          }
           setPakasirData(prev => ({ ...prev, isPaid: true, step: 'PAID' }));
           
-          // Auto checkout
-          await processCheckout(getBankDisplayName(currentMethod) || currentMethod);
+          // Auto checkout sekali saja dengan orderId yang sama (idempotent)
+          await processCheckout(getBankDisplayName(currentMethod) || currentMethod, undefined, orderId);
+
+          // Tutup modal pembayaran otomatis setelah 1.2 detik agar tidak tersangkut di layar QRIS
+          setTimeout(() => {
+            setPaymentModalOpen(false);
+          }, 1200);
         }
       } catch (err) {
         console.error("Polling error:", err);
+      } finally {
+        pollingInFlightRef.current = false;
       }
     }, 4000);
   };

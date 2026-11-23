@@ -220,8 +220,15 @@ export async function POST(request: Request) {
       });
 
       const resData = await res.json();
-      const statusStr = String(resData?.status_pembayaran || resData?.status || '').toLowerCase();
-      const isPaid = statusStr === 'paid' || statusStr === 'success' || statusStr === 'settlement';
+      const rawObj = resData?.data || resData || {};
+      const statusStr = String(
+        rawObj?.status_pembayaran ||
+        rawObj?.status ||
+        resData?.status_pembayaran ||
+        resData?.status ||
+        ''
+      ).toLowerCase();
+      const isPaid = ['paid', 'success', 'settlement', 'berhasil', 'completed'].includes(statusStr);
 
       if (isPaid) {
         try {

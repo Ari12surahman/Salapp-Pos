@@ -68,41 +68,50 @@ export async function POST(request: Request) {
 
       // --- A. TRANSAKSI KASIR POS / TITIP JAJAN ---
       if (orderType === 'POS') {
-        const trxData = {
-          TrxID: invoiceNumber,
-          SantriID: orderPayload.santriId || null,
-          TotalHarga: amount || orderPayload.total || 0,
-          Waktu: new Date().toISOString(),
-          Metode: `Transfer Online (${channelName})`,
-          StatusPencairan: 'Belum Diajukan',
-          StatusAmbil: orderPayload.statusAmbil || 'Sudah Diambil',
-          WarungID: orderPayload.warungId || 'WRG-KANTIN',
-          Catatan: `WijayaPay Ref: ${trxRef}`
-        };
+        // Idempotency guard: cek apakah TrxID sudah tercatat agar tidak duplikat & stok tidak terpotong 2x
+        const { data: existingTrx } = await supabase
+          .from('Transaksi')
+          .select('TrxID')
+          .eq('TrxID', invoiceNumber)
+          .maybeSingle();
 
-        await supabase.from('Transaksi').upsert([trxData], { onConflict: 'TrxID' });
-
-        if (Array.isArray(orderPayload.items)) {
-          const detailRows = orderPayload.items.map((item: any) => ({
+        if (!existingTrx) {
+          const trxData = {
             TrxID: invoiceNumber,
-            ProdukID: item.id || item.produkId || '',
-            NamaProduk: item.name || item.nama || item.namaProduk || '',
-            HargaSatuan: item.price || item.harga || 0,
-            Kuantitas: item.quantity || item.qty || 1,
-            Subtotal: (item.price || item.harga || 0) * (item.quantity || item.qty || 1)
-          }));
-          await supabase.from('DetailTransaksi').upsert(detailRows);
+            SantriID: orderPayload.santriId || null,
+            TotalHarga: orderPayload.total || amount || 0,
+            Waktu: new Date().toISOString(),
+            Metode: `Transfer Online (${channelName})`,
+            StatusPencairan: 'Belum Diajukan',
+            StatusAmbil: orderPayload.statusAmbil || 'Sudah Diambil',
+            WarungID: orderPayload.warungId || 'WRG-KANTIN',
+            Catatan: `WijayaPay Ref: ${trxRef}`
+          };
 
-          // Kurangi stok produk
-          for (const item of orderPayload.items) {
-            const pid = item.id || item.produkId;
-            const qty = item.quantity || item.qty || 1;
-            if (pid) {
-              const { data: pData } = await supabase.from('Produk').select('Stok').eq('ID', pid).maybeSingle();
-              if (pData) {
-                const currentStock = Number(pData.Stok || 0);
-                const newStock = Math.max(0, currentStock - qty);
-                await supabase.from('Produk').update({ Stok: newStock }).eq('ID', pid);
+          await supabase.from('Transaksi').upsert([trxData], { onConflict: 'TrxID' });
+
+          if (Array.isArray(orderPayload.items)) {
+            const detailRows = orderPayload.items.map((item: any) => ({
+              TrxID: invoiceNumber,
+              ProdukID: item.id || item.produkId || '',
+              NamaProduk: item.name || item.nama || item.namaProduk || '',
+              HargaSatuan: item.price || item.harga || 0,
+              Kuantitas: item.quantity || item.qty || 1,
+              Subtotal: (item.price || item.harga || 0) * (item.quantity || item.qty || 1)
+            }));
+            await supabase.from('DetailTransaksi').upsert(detailRows);
+
+            // Kurangi stok produk sekali saja
+            for (const item of orderPayload.items) {
+              const pid = item.id || item.produkId;
+              const qty = item.quantity || item.qty || 1;
+              if (pid) {
+                const { data: pData } = await supabase.from('Produk').select('Stok').eq('ID', pid).maybeSingle();
+                if (pData) {
+                  const currentStock = Number(pData.Stok || 0);
+                  const newStock = Math.max(0, currentStock - qty);
+                  await supabase.from('Produk').update({ Stok: newStock }).eq('ID', pid);
+                }
               }
             }
           }
