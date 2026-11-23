@@ -190,6 +190,8 @@ export default function PosPage() {
     checkoutUrl: string,
     isSandbox?: boolean,
     orderId?: string,
+    totalAmount?: number,
+    adminFee?: number,
     errorMessage?: string,
     detectedIp?: string
   }>({ 
@@ -1050,6 +1052,8 @@ export default function PosPage() {
         const paymentData = res.payment;
         const qrString = paymentData.nomor_pembayaran || paymentData.va_number || paymentData.payment_number || paymentData.code || paymentData.qr_string || paymentData.checkout_url || null;
         const checkoutUrl = paymentData.checkout_url || paymentData.url || paymentData.how_to_pay_url;
+        const actualTotalBayar = Number(paymentData.total_amount || paymentData.amount || amount);
+        const actualAdminFee = Math.max(0, actualTotalBayar - amount);
         
         setPakasirTimeLeft(900);
         setPakasirData({
@@ -1060,7 +1064,9 @@ export default function PosPage() {
           isPaid: false,
           checkoutUrl,
           isSandbox: false,
-          orderId
+          orderId,
+          totalAmount: actualTotalBayar,
+          adminFee: actualAdminFee
         });
         pollPakasirStatus(orderId, amount, type);
       } else {
@@ -1856,11 +1862,11 @@ export default function PosPage() {
                         ⚠️ Mohon JANGAN tutup halaman ini atau keluar dari aplikasi sebelum pembayaran selesai.
                       </p>
                       
-                      {/* Rincian Total Bayar QRIS */}
+                      {/* Rincian Total Bayar QRIS (Aktual dari WijayaPay) */}
                       <div className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 mb-3 text-left text-xs divide-y divide-slate-100">
                         <div className="flex justify-between py-1"><span className="text-slate-500">Nominal Belanja</span><span className="font-semibold text-slate-800">Rp {getCartTotal().toLocaleString("id-ID")}</span></div>
-                        <div className="flex justify-between py-1"><span className="text-slate-500">Biaya QRIS (0.7% + 300)</span><span className="font-semibold text-slate-800">Rp {(Math.ceil((getCartTotal() + 300) / 0.993) - getCartTotal()).toLocaleString("id-ID")}</span></div>
-                        <div className="flex justify-between py-1 pt-1.5"><span className="font-bold text-slate-900">Total Bayar</span><span className="font-bold text-blue-700 text-sm">Rp {Math.ceil((getCartTotal() + 300) / 0.993).toLocaleString("id-ID")}</span></div>
+                        <div className="flex justify-between py-1"><span className="text-slate-500">Biaya Admin QRIS</span><span className="font-semibold text-slate-800">Rp {Number(pakasirData.adminFee ?? 0).toLocaleString("id-ID")}</span></div>
+                        <div className="flex justify-between py-1 pt-1.5"><span className="font-bold text-slate-900">Total Bayar</span><span className="font-bold text-blue-700 text-sm">Rp {Number(pakasirData.totalAmount || (getCartTotal() + Number(pakasirData.adminFee ?? 0))).toLocaleString("id-ID")}</span></div>
                       </div>
 
                       {pakasirData.qrString ? (
@@ -1944,7 +1950,7 @@ export default function PosPage() {
                       <div className="flex">
                         <div className="w-1/3 p-3 bg-slate-50/70 border-r border-slate-200 text-slate-500 font-medium text-xs">Biaya Admin</div>
                         <div className="w-2/3 p-3 text-slate-800 font-semibold text-xs">
-                          Rp {(paymentMethod.includes('bca') ? 4700 : (paymentMethod.includes('alfamart') || paymentMethod.includes('indomaret')) ? 3000 : 3500).toLocaleString("id-ID")}
+                          Rp {Number(pakasirData.adminFee ?? 0).toLocaleString("id-ID")}
                         </div>
                       </div>
                       <div className="flex">
@@ -1954,7 +1960,7 @@ export default function PosPage() {
                       <div className="flex bg-slate-50/40">
                         <div className="w-1/3 p-3 bg-slate-50 border-r border-slate-200 text-slate-900 font-bold text-sm">Total Bayar</div>
                         <div className="w-2/3 p-3 text-blue-700 font-bold text-base">
-                          Rp {(getCartTotal() + (paymentMethod.includes('bca') ? 4700 : (paymentMethod.includes('alfamart') || paymentMethod.includes('indomaret')) ? 3000 : 3500)).toLocaleString("id-ID")}
+                          Rp {Number(pakasirData.totalAmount || (getCartTotal() + Number(pakasirData.adminFee ?? 0))).toLocaleString("id-ID")}
                         </div>
                       </div>
                     </div>
@@ -2010,7 +2016,7 @@ export default function PosPage() {
                       <div className="w-full p-4 bg-blue-50/60 rounded-2xl flex justify-between items-center border border-blue-100">
                         <div className="text-left">
                           <p className="text-xs text-blue-600 font-medium">Total Pembayaran</p>
-                          <p className="text-xl font-extrabold text-blue-950">Rp {(getCartTotal() + (paymentMethod.includes('bca') ? 4700 : (paymentMethod.includes('alfamart') || paymentMethod.includes('indomaret')) ? 3000 : 3500)).toLocaleString("id-ID")}</p>
+                          <p className="text-xl font-extrabold text-blue-950">Rp {Number(pakasirData.totalAmount || (getCartTotal() + Number(pakasirData.adminFee ?? 0))).toLocaleString("id-ID")}</p>
                         </div>
                         <div className="flex items-center gap-2 text-xs font-bold text-blue-600">
                           <Loader2 className="w-4 h-4 animate-spin" /> Menunggu Transfer...
