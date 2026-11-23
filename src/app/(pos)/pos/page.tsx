@@ -192,6 +192,7 @@ export default function PosPage() {
     orderId?: string,
     totalAmount?: number,
     adminFee?: number,
+    instructions?: string,
     errorMessage?: string,
     detectedIp?: string
   }>({ 
@@ -1066,7 +1067,8 @@ export default function PosPage() {
           isSandbox: false,
           orderId,
           totalAmount: actualTotalBayar,
-          adminFee: actualAdminFee
+          adminFee: actualAdminFee,
+          instructions: paymentData.instructions || ''
         });
         pollPakasirStatus(orderId, amount, type);
       } else {
@@ -1993,7 +1995,7 @@ export default function PosPage() {
                               <Copy className="w-4 h-4 mr-2" /> {isRetail ? 'Salin Kode Pembayaran' : 'Salin VA'}
                             </Button>
 
-                            {isRetail && (
+                            {isRetail ? (
                               <div className="w-full text-left bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-amber-900 leading-relaxed mt-1">
                                 <p className="font-bold mb-1">🏪 Petunjuk Pembayaran Kasir {retailName}:</p>
                                 <ol className="list-decimal list-inside space-y-1 text-[11px] text-amber-800">
@@ -2003,7 +2005,54 @@ export default function PosPage() {
                                   <li>Kasir akan menginput kode, bayar sesuai total dan simpan struknya.</li>
                                 </ol>
                               </div>
-                            )}
+                            ) : (() => {
+                              const m = String(paymentMethod || '').toLowerCase();
+                              const apiLines = String(pakasirData.instructions || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+                              const defaultSteps = m.includes('bca') ? [
+                                'Buka aplikasi BCA mobile (m-BCA) atau myBCA.',
+                                'Pilih menu m-Transfer → BCA Virtual Account.',
+                                'Masukkan Nomor Virtual Account di atas lalu klik Send.',
+                                'Periksa nominal tagihan yang muncul, lalu masukkan PIN BCA.',
+                                'Catatan: VA BCA khusus pembayaran dari sesama BCA (m-BCA / myBCA / KlikBCA / ATM BCA).'
+                              ] : m.includes('bri') ? [
+                                'Buka aplikasi BRImo lalu pilih menu BRIVA.',
+                                'Klik Pembayaran Baru dan masukkan Nomor VA di atas.',
+                                'Periksa detail tagihan lalu konfirmasi dengan PIN BRImo.',
+                                'Bisa juga dibayar dari bank lain / e-wallet (transfer ke Bank BRI dengan nomor VA di atas).'
+                              ] : m.includes('bni') ? [
+                                'Buka BNI Mobile Banking / wondr by BNI.',
+                                'Pilih menu Transfer → Virtual Account Billing.',
+                                'Masukkan Nomor VA di atas, cek nominal, lalu masukkan password transaksi.'
+                              ] : (m.includes('bsi') || m.includes('bsm')) ? [
+                                'Buka BSI Mobile / BYOND by BSI.',
+                                'Pilih menu Bayar → Virtual Account / Institusi (kode 1062 jika diminta).',
+                                'Masukkan Nomor VA di atas, cek nominal, lalu masukkan PIN BSI.'
+                              ] : m.includes('mandiri') ? [
+                                'Buka aplikasi Livin\' by Mandiri.',
+                                'Pilih menu Bayar → Multipayment / Virtual Account.',
+                                'Masukkan Nomor VA di atas, cek nominal, lalu masukkan PIN Livin\'.'
+                              ] : m.includes('permata') ? [
+                                'Buka PermataME / Mobile Banking bank lain / e-wallet.',
+                                'Pilih Transfer ke Bank Permata atau menu Virtual Account.',
+                                'Masukkan Nomor VA di atas, pastikan nominal sesuai, lalu konfirmasi.'
+                              ] : [
+                                `Buka Mobile Banking ${getBankDisplayName(paymentMethod)} atau aplikasi bank/e-wallet Anda.`,
+                                'Pilih menu Transfer / Pembayaran Virtual Account.',
+                                'Masukkan Nomor Virtual Account di atas.',
+                                'Periksa detail & nominal pembayaran lalu konfirmasi dengan PIN.'
+                              ];
+                              const steps = apiLines.length > 0 ? apiLines : defaultSteps;
+                              return (
+                                <div className="w-full text-left bg-blue-50/80 border border-blue-200 rounded-xl p-3 text-xs text-slate-800 leading-relaxed mt-1">
+                                  <p className="font-bold text-blue-900 mb-1.5">📋 Cara Pembayaran {getBankDisplayName(paymentMethod)}:</p>
+                                  <ol className="space-y-1 text-[11px] text-slate-700 list-decimal list-inside">
+                                    {steps.map((step, idx) => (
+                                      <li key={idx}>{step.replace(/^\d+[\.\)]\s*/, '')}</li>
+                                    ))}
+                                  </ol>
+                                </div>
+                              );
+                            })()}
                           </div>
                         );
                       })() : (
