@@ -22,8 +22,12 @@ export default function LaporanPage() {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [search, setSearch] = useState("");
   const [methodFilter, setMethodFilter] = useState("ALL");
+  const [warungFilter, setWarungFilter] = useState("ALL");
+  const [dateFilter, setDateFilter] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 10;
+
+  const isAdmin = user?.role === 'Super Admin' || user?.role === 'Bendahara' || user?.warungId === 'ALL';
 
   const classifyMethodCategory = (rawMethod: any): 'QRIS' | 'Tabungan' | 'VA' | 'Tunai' => {
     const m = String(rawMethod || 'Tunai').toLowerCase();
@@ -112,9 +116,10 @@ export default function LaporanPage() {
       .then(res => {
         if (res?.data) {
           const userState = useAuthStore.getState().user;
+          const isUserAdmin = userState?.role === 'Super Admin' || userState?.role === 'Bendahara' || !userState?.warungId || userState.warungId === 'ALL';
           const filtered = res.data.filter((trx: any) => {
             const wId = trx.warungid || trx.WarungID;
-            return !userState?.warungId || userState.warungId === 'ALL' || wId === userState.warungId;
+            return isUserAdmin || String(wId || '') === String(userState?.warungId || '');
           });
           setData(filtered);
         }
@@ -137,19 +142,31 @@ export default function LaporanPage() {
     }).catch(() => {});
   }, []);
 
+  const getWarungName = (rawWarungId: any) => {
+    if (!rawWarungId || rawWarungId === 'ALL') return 'Semua Warung';
+    const found = warungs.find((w: any) => String(w.id || w.ID) === String(rawWarungId));
+    return found?.nama || found?.Nama || String(rawWarungId);
+  };
+
+  const activeWarungLabel = isAdmin
+    ? (warungFilter === 'ALL' ? 'Semua Warung' : getWarungName(warungFilter))
+    : (user?.warungName || getWarungName(user?.warungId) || 'KANTIN');
+
   const handleExportExcel = async () => {
     const workbook = new ExcelJS.Workbook();
     const sheet = workbook.addWorksheet("Laporan Transaksi");
 
     // Title Row
-    sheet.mergeCells("A1:E1");
+    sheet.mergeCells(isAdmin ? "A1:F1" : "A1:E1");
     const titleCell = sheet.getCell("A1");
-    titleCell.value = `LAPORAN TRANSAKSI - ${user?.warungName || "KANTIN"}`;
+    titleCell.value = `LAPORAN TRANSAKSI - ${activeWarungLabel.toUpperCase()}`;
     titleCell.font = { name: 'Arial', size: 14, bold: true, color: { argb: 'FFFFFFFF' } };
     titleCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF2980B9' } };
     titleCell.alignment = { horizontal: 'center', vertical: 'middle' };
 
-    const headers = ["ID Transaksi", "Waktu", "ID Santri/Pembeli", "Metode Bayar", "Total Belanja (Rp)"];
+    const headers = isAdmin
+      ? ["ID Transaksi", "Waktu", "Warung", "ID Santri/Pembeli", "Metode Bayar", "Total Belanja (Rp)"]
+      : ["ID Transaksi", "Waktu", "ID Santri/Pembeli", "Metode Bayar", "Total Belanja (Rp)"];
     sheet.getRow(3).values = headers;
     sheet.getRow(3).font = { bold: true, color: { argb: 'FFFFFFFF' } };
     sheet.getRow(3).alignment = { horizontal: 'center' };
@@ -160,9 +177,9 @@ export default function LaporanPage() {
       cell.border = { top: { style: 'thin' }, left: { style: 'thin' }, bottom: { style: 'thin' }, right: { style: 'thin' } };
     });
 
-    sheet.columns = [
-      { width: 25 }, { width: 22 }, { width: 25 }, { width: 24 }, { width: 20 }
-    ];
+    sheet.columns = isAdmin
+      ? [{ width: 25 }, { width: 22 }, { width: 22 }, { width: 25 }, { width: 24 }, { width: 20 }]
+      : [{ width: 25 }, { width: 22 }, { width: 25 }, { width: 24 }, { width: 20 }];
     
     const getVal = (item: any, keys: string[]) => {
       for (const k of keys) {
@@ -184,6 +201,7 @@ export default function LaporanPage() {
     filteredData.forEach(t => {
       const nominal = Number(getVal(t, ['total', 'totalharga', 'harga', 'nominal'])) || 0;
       const metode = String(getVal(t, ['metode', 'method']) || "Tunai");
+      const wId = getVal(t, ['warungid', 'warung']) || "";
       const mLower = metode.toLowerCase();
       totalKeseluruhan += nominal;
       if (mLower.includes('qris')) totalQris += nominal;
@@ -191,27 +209,39 @@ export default function LaporanPage() {
       else if (mLower.includes('tunai') && !mLower.includes('transfer') && !mLower.includes('online')) totalTunai += nominal;
       else totalVa += nominal;
 
-      const row = sheet.addRow([
-        getVal(t, ['idtransaksi', 'trxid', 'id']) || `TRX`,
-        new Date(getVal(t, ['waktu', 'tanggal', 'timestamp'])).toLocaleString('id-ID'),
-        getVal(t, ['idsantri', 'santriid', 'santri', 'pembeli']) || "GUEST",
-        metode,
-        nominal
-      ]);
-      row.getCell(5).numFmt = '#,##0';
+      const rowValues = isAdmin
+        ? [
+            getVal(t, ['idtransaksi', 'trxid', 'id']) || `TRX`,
+            new Date(getVal(t, ['waktu', 'tanggal', 'timestamp'])).toLocaleString('id-ID'),
+            getWarungName(wId),
+            getVal(t, ['idsantri', 'santriid', 'santri', 'pembeli']) || "GUEST",
+            metode,
+            nominal
+          ]
+        : [
+            getVal(t, ['idtransaksi', 'trxid', 'id']) || `TRX`,
+            new Date(getVal(t, ['waktu', 'tanggal', 'timestamp'])).toLocaleString('id-ID'),
+            getVal(t, ['idsantri', 'santriid', 'santri', 'pembeli']) || "GUEST",
+            metode,
+            nominal
+          ];
+      const row = sheet.addRow(rowValues);
+      row.getCell(isAdmin ? 6 : 5).numFmt = '#,##0';
       row.eachCell(cell => {
         cell.border = { top: { style: 'thin' }, left: { style: 'thin' }, bottom: { style: 'thin' }, right: { style: 'thin' } };
       });
     });
 
     sheet.addRow([]);
+    const labelCol = isAdmin ? 5 : 4;
+    const valCol = isAdmin ? 6 : 5;
     const addSummary = (label: string, val: number, bgHex: string) => {
-      const r = sheet.addRow(["", "", "", label, val]);
-      r.getCell(4).font = { bold: true };
-      r.getCell(5).font = { bold: true };
-      r.getCell(5).numFmt = '#,##0';
-      r.getCell(4).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: bgHex } };
-      r.getCell(5).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: bgHex } };
+      const r = sheet.addRow(isAdmin ? ["", "", "", "", label, val] : ["", "", "", label, val]);
+      r.getCell(labelCol).font = { bold: true };
+      r.getCell(valCol).font = { bold: true };
+      r.getCell(valCol).numFmt = '#,##0';
+      r.getCell(labelCol).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: bgHex } };
+      r.getCell(valCol).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: bgHex } };
     };
     addSummary("TOTAL TUNAI", totalTunai, "FFEAFAF1");
     addSummary("TOTAL QRIS", totalQris, "FFEAF2F8");
@@ -219,8 +249,9 @@ export default function LaporanPage() {
     addSummary("TOTAL TABUNGAN", totalTabungan, "FFF5EEF8");
     addSummary("TOTAL KESELURUHAN", totalKeseluruhan, "FFD5F5E3");
 
+    const warungSlug = activeWarungLabel.replace(/[^a-zA-Z0-9]+/g, '_');
     const buffer = await workbook.xlsx.writeBuffer();
-    saveAs(new Blob([buffer]), `Laporan_Transaksi_${new Date().toISOString().split('T')[0]}.xlsx`);
+    saveAs(new Blob([buffer]), `Laporan_Transaksi_${warungSlug}_${new Date().toISOString().split('T')[0]}.xlsx`);
   };
 
   const handleExportPDF = () => {
@@ -228,7 +259,7 @@ export default function LaporanPage() {
     
     doc.setFontSize(16);
     doc.setFont("helvetica", "bold");
-    doc.text(`LAPORAN TRANSAKSI - ${user?.warungName || "KANTIN"}`, 14, 20);
+    doc.text(`LAPORAN TRANSAKSI - ${activeWarungLabel.toUpperCase()}`, 14, 20);
 
     const getVal = (item: any, keys: string[]) => {
       for (const k of keys) {
@@ -244,10 +275,13 @@ export default function LaporanPage() {
     let totalQris = 0;
     let totalVa = 0;
     let totalTabungan = 0;
-    const tableColumn = ["ID Transaksi", "Waktu", "Pembeli", "Metode", "Total (Rp)"];
+    const tableColumn = isAdmin
+      ? ["ID Transaksi", "Waktu", "Warung", "Pembeli", "Metode", "Total (Rp)"]
+      : ["ID Transaksi", "Waktu", "Pembeli", "Metode", "Total (Rp)"];
     const tableRows: any[] = filteredData.map((t, idx) => {
       const nominal = Number(getVal(t, ['total', 'totalharga', 'harga', 'nominal'])) || 0;
       const metode = String(getVal(t, ['metode', 'method']) || "Tunai");
+      const wId = getVal(t, ['warungid', 'warung']) || "";
       const mLower = metode.toLowerCase();
       totalKeseluruhan += nominal;
       if (mLower.includes('qris')) totalQris += nominal;
@@ -255,38 +289,49 @@ export default function LaporanPage() {
       else if (mLower.includes('tunai') && !mLower.includes('transfer') && !mLower.includes('online')) totalTunai += nominal;
       else totalVa += nominal;
 
-      return [
-        getVal(t, ['idtransaksi', 'trxid', 'id']) || `TRX-${idx}`,
-        new Date(getVal(t, ['waktu', 'tanggal', 'timestamp'])).toLocaleString('id-ID'),
-        getVal(t, ['idsantri', 'santriid', 'santri', 'pembeli']) || "GUEST",
-        metode,
-        nominal.toLocaleString('id-ID')
-      ];
+      return isAdmin
+        ? [
+            getVal(t, ['idtransaksi', 'trxid', 'id']) || `TRX-${idx}`,
+            new Date(getVal(t, ['waktu', 'tanggal', 'timestamp'])).toLocaleString('id-ID'),
+            getWarungName(wId),
+            getVal(t, ['idsantri', 'santriid', 'santri', 'pembeli']) || "GUEST",
+            metode,
+            nominal.toLocaleString('id-ID')
+          ]
+        : [
+            getVal(t, ['idtransaksi', 'trxid', 'id']) || `TRX-${idx}`,
+            new Date(getVal(t, ['waktu', 'tanggal', 'timestamp'])).toLocaleString('id-ID'),
+            getVal(t, ['idsantri', 'santriid', 'santri', 'pembeli']) || "GUEST",
+            metode,
+            nominal.toLocaleString('id-ID')
+          ];
     });
 
-    tableRows.push([{ content: '', colSpan: 5, styles: { fillColor: [255, 255, 255] } }]); 
+    const totalCols = isAdmin ? 6 : 5;
+    const emptyCols = isAdmin ? 4 : 3;
+    tableRows.push([{ content: '', colSpan: totalCols, styles: { fillColor: [255, 255, 255] } }]); 
     tableRows.push([
-      { content: '', colSpan: 3, styles: { fillColor: [255, 255, 255] } },
+      { content: '', colSpan: emptyCols, styles: { fillColor: [255, 255, 255] } },
       { content: 'Total Tunai', styles: { fontStyle: 'bold', textColor: [22, 163, 74] } },
       { content: `Rp ${totalTunai.toLocaleString('id-ID')}`, styles: { fontStyle: 'bold', textColor: [22, 163, 74] } }
     ]);
     tableRows.push([
-      { content: '', colSpan: 3, styles: { fillColor: [255, 255, 255] } },
+      { content: '', colSpan: emptyCols, styles: { fillColor: [255, 255, 255] } },
       { content: 'Total QRIS', styles: { fontStyle: 'bold', textColor: [37, 99, 235] } },
       { content: `Rp ${totalQris.toLocaleString('id-ID')}`, styles: { fontStyle: 'bold', textColor: [37, 99, 235] } }
     ]);
     tableRows.push([
-      { content: '', colSpan: 3, styles: { fillColor: [255, 255, 255] } },
+      { content: '', colSpan: emptyCols, styles: { fillColor: [255, 255, 255] } },
       { content: 'Total VA / Transfer', styles: { fontStyle: 'bold', textColor: [234, 88, 12] } },
       { content: `Rp ${totalVa.toLocaleString('id-ID')}`, styles: { fontStyle: 'bold', textColor: [234, 88, 12] } }
     ]);
     tableRows.push([
-      { content: '', colSpan: 3, styles: { fillColor: [255, 255, 255] } },
+      { content: '', colSpan: emptyCols, styles: { fillColor: [255, 255, 255] } },
       { content: 'Total Tabungan', styles: { fontStyle: 'bold', textColor: [147, 51, 234] } },
       { content: `Rp ${totalTabungan.toLocaleString('id-ID')}`, styles: { fontStyle: 'bold', textColor: [147, 51, 234] } }
     ]);
     tableRows.push([
-      { content: '', colSpan: 3, styles: { fillColor: [255, 255, 255] } },
+      { content: '', colSpan: emptyCols, styles: { fillColor: [255, 255, 255] } },
       { content: 'TOTAL SELURUHNYA', styles: { fontStyle: 'bold', textColor: [39, 174, 96] } },
       { content: `Rp ${totalKeseluruhan.toLocaleString('id-ID')}`, styles: { fontStyle: 'bold', textColor: [39, 174, 96] } }
     ]);
@@ -300,7 +345,8 @@ export default function LaporanPage() {
       styles: { font: "helvetica", fontSize: 9 }
     });
 
-    doc.save(`Laporan_Transaksi_${new Date().toISOString().split('T')[0]}.pdf`);
+    const warungSlug = activeWarungLabel.replace(/[^a-zA-Z0-9]+/g, '_');
+    doc.save(`Laporan_Transaksi_${warungSlug}_${new Date().toISOString().split('T')[0]}.pdf`);
   };
 
   const handleDelete = async (ids: string[]) => {
@@ -361,6 +407,8 @@ export default function LaporanPage() {
       
       const tDate = new Date(getVal(t, ['waktu', 'tanggal', 'timestamp']));
       const status = getVal(t, ['statusambil']) || "";
+      const wId = getVal(t, ['warungid', 'warung']) || "";
+      if (isAdmin && warungFilter !== 'ALL' && String(wId) !== String(warungFilter)) return;
       if (tDate.toDateString() === target && status !== "Batal") {
         const nominal = Number(getVal(t, ['total', 'totalharga', 'harga', 'nominal'])) || 0;
         const metode = getVal(t, ['metode', 'method']) || "Tunai";
@@ -391,12 +439,13 @@ export default function LaporanPage() {
     
     setIsSubmittingKas(true);
     try {
+      const targetWarungId = isAdmin ? (warungFilter !== 'ALL' ? warungFilter : (user?.warungId || 'ALL')) : (user?.warungId || 'ALL');
       const payload = {
-        warungId: user?.warungId || "ALL",
+        warungId: targetWarungId,
         tanggal: setorDate,
         tipeKas: "MASUK",
         kategori: "Penjualan",
-        keterangan: `Rekap Penjualan Tunai Harian - ${setorDate}`,
+        keterangan: `Rekap Penjualan Tunai Harian (${activeWarungLabel}) - ${setorDate}`,
         nominal: calculatedSetorTotal
       };
       
@@ -432,6 +481,19 @@ export default function LaporanPage() {
   };
 
   const filteredData = data.filter(t => {
+    if (isAdmin && warungFilter !== "ALL") {
+      const wId = getValGlobal(t, ['warungid', 'warung']) || "";
+      if (String(wId) !== String(warungFilter)) return false;
+    }
+
+    if (dateFilter) {
+      const rawWaktu = getValGlobal(t, ['waktu', 'tanggal', 'timestamp']);
+      const parsed = new Date(rawWaktu);
+      if (parsed.toString() === "Invalid Date") return false;
+      const localYmd = parsed.toLocaleDateString('en-CA');
+      if (localYmd !== dateFilter) return false;
+    }
+
     const metode = getValGlobal(t, ['metode', 'method']) || "Tunai";
     const cat = classifyMethodCategory(metode);
     if (methodFilter !== "ALL" && cat !== methodFilter) return false;
@@ -483,6 +545,35 @@ export default function LaporanPage() {
             onChange={(e) => { setSearch(e.target.value); setCurrentPage(1); }}
             className="border-2 border-border p-2 font-mono text-sm uppercase w-full md:w-48 bg-background"
           />
+          {isAdmin && (
+            <select
+              value={warungFilter}
+              onChange={(e) => { setWarungFilter(e.target.value); setCurrentPage(1); }}
+              className="border-2 border-border p-2 font-mono text-sm uppercase bg-background font-bold"
+              title="Filter Warung (Khusus Admin)"
+            >
+              <option value="ALL">Semua Warung</option>
+              {warungs.map((w: any, idx: number) => {
+                const wId = w.id || w.ID;
+                const wName = w.nama || w.Nama || wId;
+                return <option key={wId || idx} value={wId}>{wName}</option>;
+              })}
+            </select>
+          )}
+          <div className="flex items-center gap-1">
+            <input
+              type="date"
+              value={dateFilter}
+              onChange={(e) => { setDateFilter(e.target.value); setCurrentPage(1); }}
+              className="border-2 border-border p-2 font-mono text-sm bg-background"
+              title="Filter Tanggal"
+            />
+            {dateFilter && (
+              <Button variant="ghost" size="icon" className="h-9 w-9 border-2 border-border" onClick={() => { setDateFilter(""); setCurrentPage(1); }} title="Reset Tanggal">
+                <X className="w-4 h-4" />
+              </Button>
+            )}
+          </div>
           <select
             value={methodFilter}
             onChange={(e) => { setMethodFilter(e.target.value); setCurrentPage(1); }}
@@ -537,7 +628,7 @@ export default function LaporanPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm p-4 print:hidden">
           <div className="bg-card border-2 border-border p-6 w-full max-w-sm shadow-2xl">
             <h2 className="text-xl font-black uppercase mb-2">Setor Ke Buku Kas</h2>
-            <p className="text-xs font-mono text-muted-foreground mb-5">Hitung otomatis khusus penjualan Tunai (transaksi QRIS, VA, dan Tabungan masuk pencairan saldo &amp; tidak disetor sebagai uang tunai).</p>
+            <p className="text-xs font-mono text-muted-foreground mb-5">Hitung otomatis khusus penjualan Tunai untuk <strong className="text-foreground">{activeWarungLabel}</strong> (transaksi QRIS, VA, dan Tabungan masuk pencairan saldo &amp; tidak disetor sebagai uang tunai).</p>
             
             <div className="flex flex-col gap-3 mb-6">
               <div className="flex flex-col gap-2">
@@ -610,6 +701,7 @@ export default function LaporanPage() {
                   </th>
                   <th className="p-3 uppercase tracking-wider">ID TRANSAKSI</th>
                   <th className="p-3 uppercase tracking-wider">WAKTU</th>
+                  {isAdmin && <th className="p-3 uppercase tracking-wider">WARUNG</th>}
                   <th className="p-3 uppercase tracking-wider">PEMBELI</th>
                   <th className="p-3 uppercase tracking-wider">METODE</th>
                   <th className="p-3 uppercase tracking-wider text-right">TOTAL</th>
@@ -654,6 +746,11 @@ export default function LaporanPage() {
                           ? new Date(waktu).toLocaleString('id-ID') 
                           : waktu}
                       </td>
+                      {isAdmin && (
+                        <td className="p-3 font-semibold uppercase text-xs">
+                          {getWarungName(warungId)}
+                        </td>
+                      )}
                       <td className="p-3 uppercase">
                         <span className="font-semibold block">{pembeliNama}</span>
                         {pembeliNama !== pembeliId && pembeliId !== "GUEST" && (
@@ -703,7 +800,7 @@ export default function LaporanPage() {
                 })}
                 {filteredData.length === 0 && (
                   <tr>
-                    <td colSpan={7} className="p-8 text-center text-muted-foreground uppercase tracking-widest">
+                    <td colSpan={isAdmin ? 8 : 7} className="p-8 text-center text-muted-foreground uppercase tracking-widest">
                       BELUM ADA TRANSAKSI YANG SESUAI
                     </td>
                   </tr>
