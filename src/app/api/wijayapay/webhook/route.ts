@@ -118,53 +118,109 @@ export async function POST(request: Request) {
         }
       }
       // --- B. TOP UP TABUNGAN ---
-      else if (orderType === 'TOPUP_TABUNGAN') {
-        const nominalTopUp = orderPayload.bayarAmount || orderPayload.nominal || amount;
-        const tabunganData = {
-          id: `TAB-${Date.now()}`,
-          nis: orderPayload.nis,
-          nama: orderPayload.nama,
-          tanggal: new Date().toISOString().split('T')[0],
-          jenis: 'Setor',
-          nominal: nominalTopUp,
-          keterangan: `Top Up Tabungan Online (${channelName}) Ref: ${trxRef}`
-        };
-        await supabase.from('Tabungan').insert([tabunganData]);
+      else if (orderType === 'TOPUP_TABUNGAN' || invoiceNumber.startsWith('TB-') || orderPayload?.tagihanData?.tagihan === 'Tabungan') {
+        const tg = orderPayload.tagihanData || {};
+        const santriNis = String(orderPayload.nis || orderPayload.santriId || tg.nis || '').trim();
+        const nominalTopUp = Number(orderPayload.bayarAmount || orderPayload.nominal || tg.sisa || tg.nominal || orderPayload.amount || amount || 0);
+        const tbId = invoiceNumber.startsWith('TB-')
+          ? invoiceNumber.split('_')[0]
+          : `TAB-${invoiceNumber.replace(/[^a-zA-Z0-9_-]/g, '')}`;
+
+        if (santriNis && nominalTopUp > 0) {
+          const { data: existingTab } = await supabase.from('Tabungan').select('id').eq('id', tbId).maybeSingle();
+          if (!existingTab) {
+            const tabunganData = {
+              id: tbId,
+              nis: santriNis,
+              nama: orderPayload.nama || tg.nama || `Santri (${santriNis})`,
+              tanggal: new Date().toISOString().split('T')[0],
+              jenis: 'Setor',
+              nominal: nominalTopUp,
+              keterangan: `${tg.keterangan ? `${tg.keterangan} ` : ''}Setor Tabungan Online (${channelName})${trxRef ? ` Ref: ${trxRef}` : ''}`.trim()
+            };
+            await supabase.from('Tabungan').upsert([tabunganData], { onConflict: 'id' });
+          }
+        }
       }
-      // --- C. TAGIHAN PORTAL (SPP, DSP, GEDUNG, DLL) ---
-      else if (orderType === 'TAGIHAN_PORTAL' || orderType === 'BAYAR_TAGIHAN' || orderType === 'BAYAR_BEBAS') {
-        const tagihanList = orderPayload.selectedBulkItems || (orderPayload.tagihanData ? [orderPayload.tagihanData] : []);
-        for (const tg of tagihanList) {
-          if (!tg) continue;
-          const sisa = Math.max(0, (tg.nominal || 0) - (tg.terbayar || 0));
-          const amountToPay = orderPayload.isBulk ? sisa : (orderPayload.bayarAmount || orderPayload.amount || sisa);
+      // --- C. TAGIHAN PORTAL / ADMIN (SPP, DSP, GEDUNG, DLL) ---
+      else if (orderType === 'TAGIHAN_PORTAL' || orderType === 'TAGIHAN_ADMIN' || orderType === 'BAYAR_TAGIHAN' || orderType === 'BAYAR_BEBAS') {
+        const tgPayload = orderPayload.tagihanData || {};
+        const pendingTrx = tgPayload.pendingTrx || orderPayload.pendingTrx || null;
 
-          if (amountToPay <= 0) continue;
+        if (pendingTrx && pendingTrx.id) {
+          const invId = String(pendingTrx.id);
+          const { data: existingPay } = await supabase.from('Pembayaran').select('id').eq('id', invId).maybeSingle();
+          if (!existingPay) {
+            const itemsArr = Array.isArray(pendingTrx.items)
+              ? pendingTrx.items
+              : (typeof pendingTrx.items === 'string' ? JSON.parse(pendingTrx.items || '[]') : []);
+            const linkedIds = Array.isArray(pendingTrx.linkedTagihans) ? pendingTrx.linkedTagihans : [];
 
-          const totalTerbayarBaru = (tg.terbayar || 0) + amountToPay;
-          const statusTrx = totalTerbayarBaru < (tg.nominal || 0) ? 'Cicil' : 'Lunas';
-          const sisaTagihan = Math.max(0, (tg.nominal || 0) - totalTerbayarBaru);
+            await supabase.from('Pembayaran').upsert([{
+              id: invId,
+              tanggal: new Date().toISOString().split('T')[0],
+              nis: pendingTrx.nis || tgPayload.nis || '',
+              nama: pendingTrx.nama || tgPayload.nama || '',
+              tagihan: String(pendingTrx.tagihan || tgPayload.tagihan || 'Pembayaran Tagihan').includes('(Via ')
+                ? String(pendingTrx.tagihan || tgPayload.tagihan)
+                : `${pendingTrx.tagihan || tgPayload.tagihan || 'Pembayaran Tagihan'} (Via ${channelName})`,
+              periode: pendingTrx.periode || '-',
+              nominal: Number(pendingTrx.nominal || orderPayload.amount || amount || 0),
+              status: 'Lunas',
+              sisa: 0,
+              items: JSON.stringify(itemsArr),
+              linkedTagihans: linkedIds.length > 0 ? JSON.stringify(linkedIds) : null
+            }], { onConflict: 'id' });
 
-          // 1. Update Tagihan
-          await supabase.from('Tagihan').update({
-            status: statusTrx,
-            terbayar: totalTerbayarBaru
-          }).eq('id', tg.id);
+            for (const tid of linkedIds) {
+              const { data: tRow } = await supabase.from('Tagihan').select('*').eq('id', tid).maybeSingle();
+              if (tRow) {
+                const payNom = linkedIds.length === 1 ? Number(pendingTrx.nominal || 0) : Number(tRow.nominal || 0);
+                const newTerbayar = Math.min(Number(tRow.nominal || 0), Number(tRow.terbayar || 0) + payNom);
+                const newStatus = newTerbayar >= Number(tRow.nominal || 0) ? 'Lunas' : 'Cicil';
+                await supabase.from('Tagihan').update({ status: newStatus, terbayar: newTerbayar }).eq('id', tid);
+              }
+            }
+          }
+        } else {
+          const tagihanList = orderPayload.selectedBulkItems || (orderPayload.tagihanData ? [orderPayload.tagihanData] : []);
+          const orderSuffix = String(invoiceNumber.split('_').pop() || Date.now()).replace(/[^a-zA-Z0-9]/g, '');
+          for (const tg of tagihanList) {
+            if (!tg?.id) continue;
+            const invId = `INV-${tg.id}-${orderSuffix}`;
+            const { data: existingPay } = await supabase.from('Pembayaran').select('id').eq('id', invId).maybeSingle();
+            if (existingPay) continue;
 
-          // 2. Insert Pembayaran
-          const invId = `INV-WP-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
-          await supabase.from('Pembayaran').insert([{
-            id: invId,
-            tanggal: new Date().toISOString().split('T')[0],
-            nis: tg.nis,
-            nama: tg.nama,
-            tagihan: tg.tagihan + ` (Via ${channelName})`,
-            periode: tg.periode,
-            nominal: amountToPay,
-            status: statusTrx === 'Cicil' ? 'Cicilan' : 'Lunas',
-            sisa: sisaTagihan,
-            items: JSON.stringify([{ tagihan: tg.tagihan, periode: tg.periode, nominal: amountToPay }])
-          }]);
+            const sisa = Math.max(0, Number(tg.nominal || 0) - Number(tg.terbayar || 0));
+            const amountToPay = orderPayload.isBulk ? sisa : Number(orderPayload.bayarAmount || orderPayload.amount || tg.sisa || sisa || amount || 0);
+
+            if (amountToPay <= 0) continue;
+
+            const totalTerbayarBaru = Number(tg.terbayar || 0) + amountToPay;
+            const statusTrx = totalTerbayarBaru < Number(tg.nominal || 0) ? 'Cicil' : 'Lunas';
+            const sisaTagihan = Math.max(0, Number(tg.nominal || 0) - totalTerbayarBaru);
+
+            // 1. Update Tagihan
+            await supabase.from('Tagihan').update({
+              status: statusTrx,
+              terbayar: totalTerbayarBaru
+            }).eq('id', tg.id);
+
+            // 2. Insert Pembayaran (idempotent)
+            await supabase.from('Pembayaran').upsert([{
+              id: invId,
+              tanggal: new Date().toISOString().split('T')[0],
+              nis: tg.nis,
+              nama: tg.nama,
+              tagihan: `${tg.tagihan} (Via ${channelName})`,
+              periode: tg.periode,
+              nominal: amountToPay,
+              status: statusTrx === 'Cicil' ? 'Cicilan' : 'Lunas',
+              sisa: sisaTagihan,
+              items: JSON.stringify([{ tagihan: tg.tagihan, periode: tg.periode, nominal: amountToPay }]),
+              linkedTagihans: JSON.stringify([tg.id])
+            }], { onConflict: 'id' });
+          }
         }
       }
     } else if (['expired', 'failed', 'cancel'].includes(statusPembayaran)) {

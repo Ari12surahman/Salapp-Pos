@@ -1145,14 +1145,16 @@ export default function PosPage() {
           }
 
           if (trxDate === today) {
+            const statusAmbil = String(trx.statusambil || trx.StatusAmbil || '');
+            if (statusAmbil === 'Batal') return;
             count++;
             const total = Number(trx.totalharga || trx.TotalHarga || 0);
             const method = String(trx.metode || trx.Metode || "Tunai").toLowerCase();
             
             if (method.includes('qris')) totalQris += total;
-            else if (method.includes('va') || method.includes('virtual')) totalVa += total;
             else if (method.includes('tabungan')) totalTabungan += total;
-            else totalTunai += total;
+            else if (method.includes('tunai') && !method.includes('transfer') && !method.includes('online')) totalTunai += total;
+            else totalVa += total;
           }
         });
 

@@ -205,6 +205,17 @@ export default function Home() {
               <span className="text-lg lg:text-xl mr-1">Rp</span>
               {telemetry?.uangMasuk ? Number(telemetry.uangMasuk).toLocaleString('id-ID') : 0}
             </span>
+            <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] font-mono border-t border-border/60 pt-2 mt-1">
+              <span className="text-emerald-600 dark:text-emerald-400 font-bold">
+                Tunai: Rp {Number(telemetry?.uangMasukTunai || 0).toLocaleString('id-ID')}
+              </span>
+              <span className="text-blue-600 dark:text-blue-400 font-bold">
+                QRIS/VA: Rp {(Number(telemetry?.uangMasukQris || 0) + Number(telemetry?.uangMasukVa || 0)).toLocaleString('id-ID')}
+              </span>
+              <span className="text-purple-600 dark:text-purple-400 font-bold">
+                Tabungan: Rp {Number(telemetry?.uangMasukTabungan || 0).toLocaleString('id-ID')}
+              </span>
+            </div>
           </div>
           <div className="p-4 md:p-6 flex flex-col justify-between gap-2">
             <span className="font-mono text-xs lg:text-sm font-bold opacity-80 leading-tight">UANG KELUAR</span>
@@ -241,7 +252,20 @@ export default function Home() {
                     </div>
                     <div className="text-right">
                       <div className="font-bold text-lg">Rp {Number(trx.totalharga).toLocaleString('id-ID')}</div>
-                      <div className="text-xs font-mono bg-primary text-primary-foreground px-2 py-0.5 uppercase inline-block">Selesai</div>
+                      <div className="flex items-center justify-end gap-1.5 mt-0.5">
+                        <span className={`text-[10px] font-mono px-2 py-0.5 uppercase font-bold ${
+                          String(trx.metode || '').toLowerCase().includes('qris')
+                            ? 'bg-blue-600 text-white'
+                            : String(trx.metode || '').toLowerCase().includes('tabungan')
+                            ? 'bg-purple-600 text-white'
+                            : String(trx.metode || 'Tunai').toLowerCase().includes('tunai')
+                            ? 'bg-emerald-600 text-white'
+                            : 'bg-orange-600 text-white'
+                        }`}>
+                          {trx.metode || 'Tunai'}
+                        </span>
+                        <span className="text-xs font-mono bg-primary text-primary-foreground px-2 py-0.5 uppercase inline-block">Selesai</span>
+                      </div>
                     </div>
                   </div>
                 ))}

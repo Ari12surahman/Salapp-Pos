@@ -183,6 +183,10 @@ export const supabaseServices = {
     const { data: detailData } = await detailQuery;
 
     let uangMasuk = 0;
+    let uangMasukTunai = 0;
+    let uangMasukQris = 0;
+    let uangMasukVa = 0;
+    let uangMasukTabungan = 0;
     let uangKeluar = 0;
     let stokHabis = 0;
 
@@ -198,11 +202,17 @@ export const supabaseServices = {
     // Transaksi filtering
     let filteredTrxIds = new Set();
     trxMapped.forEach((t: any) => {
-      // Calculate daily income
+      // Calculate daily income by payment method
       const d = new Date(t.waktu);
       if (d.toDateString() === today) {
         if (t.statusambil !== "Batal" && t.statusambil !== "Menunggu Diambil") {
-          uangMasuk += Number(t.totalharga) || 0;
+          const nom = Number(t.totalharga) || 0;
+          const m = String(t.metode || 'Tunai').toLowerCase();
+          uangMasuk += nom;
+          if (m.includes('qris')) uangMasukQris += nom;
+          else if (m.includes('tabungan')) uangMasukTabungan += nom;
+          else if (m.includes('tunai') && !m.includes('transfer') && !m.includes('online')) uangMasukTunai += nom;
+          else uangMasukVa += nom;
         }
       }
       filteredTrxIds.add(t.trxid);
@@ -248,6 +258,11 @@ export const supabaseServices = {
       data: {
         totalTrx: trxMapped.filter((t: any) => new Date(t.waktu).toDateString() === today).length,
         uangMasuk,
+        uangMasukTunai,
+        uangMasukQris,
+        uangMasukVa,
+        uangMasukTabungan,
+        uangMasukNonTunai: uangMasukQris + uangMasukVa + uangMasukTabungan,
         uangKeluar,
         keuntunganBersih,
         stokHabis,
