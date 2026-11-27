@@ -476,60 +476,84 @@ export const supabaseServices = {
   },
 
   simpanTransaksiOffline: async (payload: any) => {
-    // Validasi Limit Tabungan (Harian, Mingguan, Bulanan) - Dilewati untuk Akun Dompet Kas Kamar
+    // Validasi Saldo & Limit Tabungan (Harian, Mingguan, Bulanan)
     const isKasKamar = String(payload.santriId || '').startsWith('KAS-');
-    if (payload.method === 'Tabungan' && payload.santriId && !isKasKamar) {
-      const [{ data: santri }, { data: configRow }] = await Promise.all([
-        supabase.from('Data Santri').select('limit_jajan_harian, nama').eq('nis', payload.santriId).maybeSingle(),
-        supabase.from('MasterConfig').select('nilai').eq('kunci', 'tabunganLimitConfig').maybeSingle()
-      ]);
-
-      let limitConfig: any = null;
-      try {
-        if (configRow?.nilai) limitConfig = JSON.parse(configRow.nilai);
-      } catch (e) { }
-
-      const sNis = String(payload.santriId);
+    if (payload.method === 'Tabungan' && payload.santriId) {
+      const sNis = String(payload.santriId).trim();
       const sNisClean = sNis.replace(/^0+/, '');
-      const override = limitConfig?.santriLimits?.[sNis] || limitConfig?.santriLimits?.[sNisClean];
 
-      let limit = 0;
-      let periode = 'harian';
+      // 1. Cek saldo tabungan aktual di server terlebih dahulu agar tidak pernah terjadi saldo minus
+      const { data: allTabunganSantri, error: tabCheckErr } = await supabase
+        .from('Tabungan')
+        .select('nominal, tanggal, jenis, keterangan')
+        .or(`nis.eq.${sNis},nis.eq.${sNisClean}`);
 
-      if (override && override.limit !== undefined) {
-        limit = Number(override.limit);
-        periode = override.periode || 'harian';
-      } else if (limitConfig?.defaultLimit !== undefined && Number(limitConfig.defaultLimit) > 0) {
-        limit = Number(limitConfig.defaultLimit);
-        periode = limitConfig.defaultPeriode || 'harian';
-      } else {
-        limit = Number(santri?.limit_jajan_harian || 0);
-        periode = (santri as any)?.limit_periode || limitConfig?.defaultPeriode || 'harian';
+      if (tabCheckErr) {
+        return { status: 'error', message: `Gagal memverifikasi saldo tabungan: ${tabCheckErr.message}` };
       }
 
-      if (limit > 0) {
-        const startDateStr = getPeriodStartDateWIB(periode);
-        const periodeLabel = periode === 'mingguan' ? 'Mingguan (Reset Senin)' : periode === 'bulanan' ? 'Bulanan' : 'Harian';
+      const currentServerSaldo = (allTabunganSantri || []).reduce((sum, t) => {
+        const nom = Number(t.nominal || 0);
+        const j = String(t.jenis || '').toLowerCase().trim();
+        const isWithdraw = j === 'tarik' || j === 'keluar' || j === 'debet' || j === 'debit';
+        return isWithdraw ? sum - nom : sum + nom;
+      }, 0);
 
-        const { data: tabungan } = await supabase
-          .from('Tabungan')
-          .select('nominal, tanggal, jenis, keterangan')
-          .or(`nis.eq.${payload.santriId},nis.eq.${sNisClean}`)
-          .in('jenis', ['Tarik', 'tarik', 'Keluar', 'keluar'])
-          .gte('tanggal', startDateStr);
+      if (currentServerSaldo < Number(payload.total || 0)) {
+        return {
+          status: 'error',
+          message: `Transaksi ditolak: Saldo tabungan tidak mencukupi (Saldo saat ini: Rp ${currentServerSaldo.toLocaleString('id-ID')}, Total belanja: Rp ${Number(payload.total || 0).toLocaleString('id-ID')}).`
+        };
+      }
 
-        const totalJajanPeriod = (tabungan || []).reduce((sum, t) => {
-          const ket = String(t.keterangan || '').toLowerCase();
-          const isJajan = ket.includes('kantin') || ket.includes('pos') || ket.includes('jajan') || ket.includes('belanja') || ket.includes('kasir') || ket.includes('trx-');
-          return isJajan ? sum + Number(t.nominal || 0) : sum;
-        }, 0);
+      // 2. Cek Limit Jajan Periode (Dilewati untuk Akun Dompet Kas Kamar)
+      if (!isKasKamar) {
+        const [{ data: santri }, { data: configRow }] = await Promise.all([
+          supabase.from('Data Santri').select('limit_jajan_harian, nama').eq('nis', payload.santriId).maybeSingle(),
+          supabase.from('MasterConfig').select('nilai').eq('kunci', 'tabunganLimitConfig').maybeSingle()
+        ]);
 
-        if (totalJajanPeriod + payload.total > limit) {
-          const sisa = limit - totalJajanPeriod;
-          return {
-            status: 'error',
-            message: `Transaksi ditolak: Melebihi batas kuota limit ${periodeLabel.toLowerCase()}. Sisa limit: Rp ${(sisa > 0 ? sisa : 0).toLocaleString('id-ID')}`
-          };
+        let limitConfig: any = null;
+        try {
+          if (configRow?.nilai) limitConfig = JSON.parse(configRow.nilai);
+        } catch (e) { }
+
+        const override = limitConfig?.santriLimits?.[sNis] || limitConfig?.santriLimits?.[sNisClean];
+
+        let limit = 0;
+        let periode = 'harian';
+
+        if (override && override.limit !== undefined) {
+          limit = Number(override.limit);
+          periode = override.periode || 'harian';
+        } else if (limitConfig?.defaultLimit !== undefined && Number(limitConfig.defaultLimit) > 0) {
+          limit = Number(limitConfig.defaultLimit);
+          periode = limitConfig.defaultPeriode || 'harian';
+        } else {
+          limit = Number(santri?.limit_jajan_harian || 0);
+          periode = (santri as any)?.limit_periode || limitConfig?.defaultPeriode || 'harian';
+        }
+
+        if (limit > 0) {
+          const startDateStr = getPeriodStartDateWIB(periode);
+          const periodeLabel = periode === 'mingguan' ? 'Mingguan (Reset Senin)' : periode === 'bulanan' ? 'Bulanan' : 'Harian';
+
+          const totalJajanPeriod = (allTabunganSantri || []).reduce((sum, t) => {
+            const j = String(t.jenis || '').toLowerCase().trim();
+            const isWithdraw = j === 'tarik' || j === 'keluar' || j === 'debet' || j === 'debit';
+            const tgl = String(t.tanggal || '').split('T')[0];
+            const ket = String(t.keterangan || '').toLowerCase();
+            const isJajan = ket.includes('kantin') || ket.includes('pos') || ket.includes('jajan') || ket.includes('belanja') || ket.includes('kasir') || ket.includes('trx-');
+            return (isWithdraw && isJajan && tgl >= startDateStr) ? sum + Number(t.nominal || 0) : sum;
+          }, 0);
+
+          if (totalJajanPeriod + payload.total > limit) {
+            const sisa = limit - totalJajanPeriod;
+            return {
+              status: 'error',
+              message: `Transaksi ditolak: Melebihi batas kuota limit ${periodeLabel.toLowerCase()}. Sisa limit: Rp ${(sisa > 0 ? sisa : 0).toLocaleString('id-ID')}`
+            };
+          }
         }
       }
     }
@@ -547,6 +571,21 @@ export const supabaseServices = {
     }
 
     const trxId = payload.orderId || ("TRX-" + new Date().getTime());
+    if (payload.method === 'Tabungan') {
+      const { error: tabInsertErr } = await supabase.from('Tabungan').insert({
+        id: `TB-${new Date().getTime()}`,
+        tanggal: getWIBDateStr(new Date()),
+        nis: payload.santriId,
+        nama: payload.buyerName || 'Santri',
+        jenis: 'Tarik',
+        nominal: payload.total,
+        keterangan: `Belanja Kantin (POS) [${trxId}]`
+      });
+      if (tabInsertErr) {
+        return { status: 'error', message: tabInsertErr.message || 'Gagal memotong saldo tabungan santri.' };
+      }
+    }
+
     const { error } = await supabase.from('Transaksi').insert({
       TrxID: trxId, Waktu: new Date().toISOString(), SantriID: payload.santriId, WarungID: payload.warungId || "UNKNOWN",
       TotalHarga: payload.total, Metode: payload.method || "Tunai", StatusAmbil: "Sudah Diambil", Catatan: "", StatusPencairan: "Belum Diajukan"
@@ -567,18 +606,6 @@ export const supabaseServices = {
       if (p) {
         await supabase.from('Produk').update({ Stok: Number(p.Stok) - item.quantity }).eq('ID', item.id);
       }
-    }
-
-    if (payload.method === 'Tabungan') {
-      await supabase.from('Tabungan').insert({
-        id: `TB-${new Date().getTime()}`,
-        tanggal: getWIBDateStr(new Date()),
-        nis: payload.santriId,
-        nama: payload.buyerName || 'Santri',
-        jenis: 'Tarik',
-        nominal: payload.total,
-        keterangan: `Belanja Kantin (POS) [${trxId}]`
-      });
     }
 
     // Trigger Notification to Wali
