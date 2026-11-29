@@ -36,7 +36,7 @@ export default function LaporanPage() {
     if (m.includes('tunai') && !m.includes('transfer') && !m.includes('online')) return 'Tunai';
     return 'VA';
   };
-  
+
   // Struk States, Warung List & Santri Master
   const [warungs, setWarungs] = useState<any[]>([]);
   const [santriList, setSantriList] = useState<any[]>([]);
@@ -98,7 +98,7 @@ export default function LaporanPage() {
       setLoadingStruk(false);
     }
   };
-  
+
   const getValGlobal = (item: any, keys: string[]) => {
     for (const k of keys) {
       for (const itemKey in item) {
@@ -136,10 +136,10 @@ export default function LaporanPage() {
     fetchTransaksi();
     api.get('getWarung').then(res => {
       if (res?.data && Array.isArray(res.data)) setWarungs(res.data);
-    }).catch(() => {});
+    }).catch(() => { });
     api.get('getSantri').then(res => {
       if (res?.data && Array.isArray(res.data)) setSantriList(res.data);
-    }).catch(() => {});
+    }).catch(() => { });
   }, []);
 
   const getWarungName = (rawWarungId: any) => {
@@ -170,7 +170,7 @@ export default function LaporanPage() {
     sheet.getRow(3).values = headers;
     sheet.getRow(3).font = { bold: true, color: { argb: 'FFFFFFFF' } };
     sheet.getRow(3).alignment = { horizontal: 'center' };
-    
+
     headers.forEach((_, index) => {
       const cell = sheet.getCell(3, index + 1);
       cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF34495E' } };
@@ -180,7 +180,7 @@ export default function LaporanPage() {
     sheet.columns = isAdmin
       ? [{ width: 25 }, { width: 22 }, { width: 22 }, { width: 25 }, { width: 24 }, { width: 20 }]
       : [{ width: 25 }, { width: 22 }, { width: 25 }, { width: 24 }, { width: 20 }];
-    
+
     const getVal = (item: any, keys: string[]) => {
       for (const k of keys) {
         for (const itemKey in item) {
@@ -211,20 +211,20 @@ export default function LaporanPage() {
 
       const rowValues = isAdmin
         ? [
-            getVal(t, ['idtransaksi', 'trxid', 'id']) || `TRX`,
-            new Date(getVal(t, ['waktu', 'tanggal', 'timestamp'])).toLocaleString('id-ID'),
-            getWarungName(wId),
-            getVal(t, ['idsantri', 'santriid', 'santri', 'pembeli']) || "GUEST",
-            metode,
-            nominal
-          ]
+          getVal(t, ['idtransaksi', 'trxid', 'id']) || `TRX`,
+          new Date(getVal(t, ['waktu', 'tanggal', 'timestamp'])).toLocaleString('id-ID'),
+          getWarungName(wId),
+          getVal(t, ['idsantri', 'santriid', 'santri', 'pembeli']) || "GUEST",
+          metode,
+          nominal
+        ]
         : [
-            getVal(t, ['idtransaksi', 'trxid', 'id']) || `TRX`,
-            new Date(getVal(t, ['waktu', 'tanggal', 'timestamp'])).toLocaleString('id-ID'),
-            getVal(t, ['idsantri', 'santriid', 'santri', 'pembeli']) || "GUEST",
-            metode,
-            nominal
-          ];
+          getVal(t, ['idtransaksi', 'trxid', 'id']) || `TRX`,
+          new Date(getVal(t, ['waktu', 'tanggal', 'timestamp'])).toLocaleString('id-ID'),
+          getVal(t, ['idsantri', 'santriid', 'santri', 'pembeli']) || "GUEST",
+          metode,
+          nominal
+        ];
       const row = sheet.addRow(rowValues);
       row.getCell(isAdmin ? 6 : 5).numFmt = '#,##0';
       row.eachCell(cell => {
@@ -256,7 +256,7 @@ export default function LaporanPage() {
 
   const handleExportPDF = () => {
     const doc = new jsPDF();
-    
+
     doc.setFontSize(16);
     doc.setFont("helvetica", "bold");
     doc.text(`LAPORAN TRANSAKSI - ${activeWarungLabel.toUpperCase()}`, 14, 20);
@@ -291,25 +291,25 @@ export default function LaporanPage() {
 
       return isAdmin
         ? [
-            getVal(t, ['idtransaksi', 'trxid', 'id']) || `TRX-${idx}`,
-            new Date(getVal(t, ['waktu', 'tanggal', 'timestamp'])).toLocaleString('id-ID'),
-            getWarungName(wId),
-            getVal(t, ['idsantri', 'santriid', 'santri', 'pembeli']) || "GUEST",
-            metode,
-            nominal.toLocaleString('id-ID')
-          ]
+          getVal(t, ['idtransaksi', 'trxid', 'id']) || `TRX-${idx}`,
+          new Date(getVal(t, ['waktu', 'tanggal', 'timestamp'])).toLocaleString('id-ID'),
+          getWarungName(wId),
+          getVal(t, ['idsantri', 'santriid', 'santri', 'pembeli']) || "GUEST",
+          metode,
+          nominal.toLocaleString('id-ID')
+        ]
         : [
-            getVal(t, ['idtransaksi', 'trxid', 'id']) || `TRX-${idx}`,
-            new Date(getVal(t, ['waktu', 'tanggal', 'timestamp'])).toLocaleString('id-ID'),
-            getVal(t, ['idsantri', 'santriid', 'santri', 'pembeli']) || "GUEST",
-            metode,
-            nominal.toLocaleString('id-ID')
-          ];
+          getVal(t, ['idtransaksi', 'trxid', 'id']) || `TRX-${idx}`,
+          new Date(getVal(t, ['waktu', 'tanggal', 'timestamp'])).toLocaleString('id-ID'),
+          getVal(t, ['idsantri', 'santriid', 'santri', 'pembeli']) || "GUEST",
+          metode,
+          nominal.toLocaleString('id-ID')
+        ];
     });
 
     const totalCols = isAdmin ? 6 : 5;
     const emptyCols = isAdmin ? 4 : 3;
-    tableRows.push([{ content: '', colSpan: totalCols, styles: { fillColor: [255, 255, 255] } }]); 
+    tableRows.push([{ content: '', colSpan: totalCols, styles: { fillColor: [255, 255, 255] } }]);
     tableRows.push([
       { content: '', colSpan: emptyCols, styles: { fillColor: [255, 255, 255] } },
       { content: 'Total Tunai', styles: { fontStyle: 'bold', textColor: [22, 163, 74] } },
@@ -355,7 +355,7 @@ export default function LaporanPage() {
       message: `Yakin ingin menghapus ${ids.length} transaksi secara permanen? Saldo tidak akan dikembalikan.`,
     });
     if (!confirmed) return;
-    
+
     setDeleting(true);
     try {
       const res = await api.post('hapusTransaksi', { trxIds: ids });
@@ -394,7 +394,7 @@ export default function LaporanPage() {
     let totalVa = 0;
     let totalTabungan = 0;
     const target = new Date(dateString).toDateString();
-    
+
     data.forEach(t => {
       const getVal = (item: any, keys: string[]) => {
         for (const k of keys) {
@@ -404,7 +404,7 @@ export default function LaporanPage() {
         }
         return null;
       };
-      
+
       const tDate = new Date(getVal(t, ['waktu', 'tanggal', 'timestamp']));
       const status = getVal(t, ['statusambil']) || "";
       const wId = getVal(t, ['warungid', 'warung']) || "";
@@ -424,19 +424,20 @@ export default function LaporanPage() {
       totalQris,
       totalVa,
       totalTabungan,
-      nonTunaiTotal: totalQris + totalVa + totalTabungan
+      nonTunaiTotal: totalQris + totalVa + totalTabungan,
+      totalAll: totalTunai + totalQris + totalVa + totalTabungan
     };
   };
 
   const setorBreakdown = calculateSetorBreakdown(setorDate);
-  const calculatedSetorTotal = setorBreakdown.totalTunai;
+  const calculatedSetorTotal = setorBreakdown.totalAll;
 
   const handleSubmitSetor = async () => {
     if (calculatedSetorTotal <= 0) {
-      toast.error("Tidak ada pemasukan tunai pada tanggal tersebut");
+      toast.error("Tidak ada pemasukan pada tanggal tersebut");
       return;
     }
-    
+
     setIsSubmittingKas(true);
     try {
       const targetWarungId = isAdmin ? (warungFilter !== 'ALL' ? warungFilter : (user?.warungId || 'ALL')) : (user?.warungId || 'ALL');
@@ -445,13 +446,13 @@ export default function LaporanPage() {
         tanggal: setorDate,
         tipeKas: "MASUK",
         kategori: "Penjualan",
-        keterangan: `Rekap Penjualan Tunai Harian (${activeWarungLabel}) - ${setorDate}`,
+        keterangan: `Rekap Penjualan Harian (${activeWarungLabel}) - ${setorDate} (Tunai: Rp ${setorBreakdown.totalTunai.toLocaleString('id-ID')}, QRIS/VA: Rp ${(setorBreakdown.totalQris + setorBreakdown.totalVa).toLocaleString('id-ID')}, Tabungan: Rp ${setorBreakdown.totalTabungan.toLocaleString('id-ID')})`,
         nominal: calculatedSetorTotal
       };
-      
+
       const res = await api.post('tambahKasWarung', payload);
       if (res.status === "error") throw new Error(res.message);
-      
+
       toast.success("Berhasil disetor ke Buku Kas!");
       setShowSetorModal(false);
     } catch (err: any) {
@@ -503,10 +504,10 @@ export default function LaporanPage() {
     const pembeliId = getValGlobal(t, ['idsantri', 'santriid', 'santri', 'pembeli']) || "";
     const pembeliNama = getSantriName(pembeliId);
     const query = search.toLowerCase();
-    return String(trxId).toLowerCase().includes(query) || 
-           String(pembeliId).toLowerCase().includes(query) || 
-           String(pembeliNama).toLowerCase().includes(query) ||
-           String(metode).toLowerCase().includes(query);
+    return String(trxId).toLowerCase().includes(query) ||
+      String(pembeliId).toLowerCase().includes(query) ||
+      String(pembeliNama).toLowerCase().includes(query) ||
+      String(metode).toLowerCase().includes(query);
   });
 
   const rekapTotals = filteredData.reduce(
@@ -538,9 +539,9 @@ export default function LaporanPage() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2 items-center">
-          <input 
-            type="text" 
-            placeholder="Cari ID / NIS / Metode..." 
+          <input
+            type="text"
+            placeholder="Cari ID / NIS / Metode..."
             value={search}
             onChange={(e) => { setSearch(e.target.value); setCurrentPage(1); }}
             className="border-2 border-border p-2 font-mono text-sm uppercase w-full md:w-48 bg-background"
@@ -592,7 +593,7 @@ export default function LaporanPage() {
             </Button>
           )}
           <Button variant="default" className="gap-2 bg-emerald-600 hover:bg-emerald-700 text-white" onClick={() => setShowSetorModal(true)}>
-             SETOR KE BUKU KAS
+            SETOR KE BUKU KAS
           </Button>
           <Button variant="outline" className="gap-2" onClick={handleExportExcel}>
             <Download className="w-4 h-4" /> EXCEL
@@ -628,23 +629,28 @@ export default function LaporanPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm p-4 print:hidden">
           <div className="bg-card border-2 border-border p-6 w-full max-w-sm shadow-2xl">
             <h2 className="text-xl font-black uppercase mb-2">Setor Ke Buku Kas</h2>
-            <p className="text-xs font-mono text-muted-foreground mb-5">Hitung otomatis khusus penjualan Tunai untuk <strong className="text-foreground">{activeWarungLabel}</strong> (transaksi QRIS, VA, dan Tabungan masuk pencairan saldo &amp; tidak disetor sebagai uang tunai).</p>
-            
+            <p className="text-xs font-mono text-muted-foreground mb-5">Hitung otomatis khusus penjualan Tunai (transaksi QRIS, VA, dan Tabungan masuk pencairan saldo &amp; tidak disetor sebagai uang tunai).</p>
+            <p className="text-xs font-mono text-muted-foreground mb-5">Hitung otomatis total seluruh penjualan harian untuk <strong className="text-foreground">{activeWarungLabel}</strong> (Tunai, QRIS/VA, dan Potong Tabungan) untuk dimasukkan ke Buku Kas.</p>
+
             <div className="flex flex-col gap-3 mb-6">
               <div className="flex flex-col gap-2">
                 <label className="font-bold text-sm uppercase">Pilih Tanggal</label>
-                <input 
-                  type="date" 
+                <input
+                  type="date"
                   className="border-2 border-border p-2 bg-background font-mono"
                   value={setorDate}
                   onChange={(e) => setSetorDate(e.target.value)}
                 />
               </div>
               <div className="flex flex-col gap-1 bg-muted p-4 border-2 border-border text-center">
-                <span className="font-mono text-xs uppercase tracking-widest text-muted-foreground">Penjualan Tunai (Disetor)</span>
+                <span className="font-mono text-xs uppercase tracking-widest text-muted-foreground">Total Penjualan (Masuk Buku Kas)</span>
                 <span className="text-2xl font-black text-emerald-600">Rp {calculatedSetorTotal.toLocaleString('id-ID')}</span>
               </div>
               <div className="text-xs font-mono border border-border bg-muted/40 p-3 flex flex-col gap-1">
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Tunai:</span>
+                  <span className="font-bold text-emerald-600">Rp {setorBreakdown.totalTunai.toLocaleString('id-ID')}</span>
+                </div>
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">QRIS:</span>
                   <span className="font-bold text-blue-600">Rp {setorBreakdown.totalQris.toLocaleString('id-ID')}</span>
@@ -659,11 +665,11 @@ export default function LaporanPage() {
                 </div>
               </div>
             </div>
-            
+
             <div className="flex gap-2 justify-end">
               <Button variant="outline" onClick={() => setShowSetorModal(false)} disabled={isSubmittingKas}>Batal</Button>
-              <Button 
-                onClick={handleSubmitSetor} 
+              <Button
+                onClick={handleSubmitSetor}
                 disabled={calculatedSetorTotal <= 0 || isSubmittingKas}
                 className="bg-emerald-600 hover:bg-emerald-700 text-white"
               >
@@ -692,9 +698,9 @@ export default function LaporanPage() {
               <thead className="bg-muted border-b-2 border-border print:bg-transparent print:border-black">
                 <tr>
                   <th className="p-3 w-10 print:hidden">
-                    <input 
-                      type="checkbox" 
-                      className="w-4 h-4" 
+                    <input
+                      type="checkbox"
+                      className="w-4 h-4"
                       checked={data.length > 0 && selectedIds.length === data.length}
                       onChange={toggleSelectAll}
                     />
@@ -733,8 +739,8 @@ export default function LaporanPage() {
                   return (
                     <tr key={`${trxId}-${idx}`} className="hover:bg-accent transition-colors print:hover:bg-transparent">
                       <td className="p-3 print:hidden">
-                        <input 
-                          type="checkbox" 
+                        <input
+                          type="checkbox"
                           className="w-4 h-4"
                           checked={selectedIds.includes(trxId)}
                           onChange={() => toggleSelect(trxId)}
@@ -742,8 +748,8 @@ export default function LaporanPage() {
                       </td>
                       <td className="p-3 font-bold">{trxId}</td>
                       <td className="p-3 text-muted-foreground print:text-black">
-                        {waktu !== "-" && new Date(waktu).toString() !== "Invalid Date" 
-                          ? new Date(waktu).toLocaleString('id-ID') 
+                        {waktu !== "-" && new Date(waktu).toString() !== "Invalid Date"
+                          ? new Date(waktu).toLocaleString('id-ID')
                           : waktu}
                       </td>
                       {isAdmin && (
@@ -758,15 +764,14 @@ export default function LaporanPage() {
                         )}
                       </td>
                       <td className="p-3">
-                        <span className={`inline-flex px-2 py-0.5 text-[11px] font-bold uppercase rounded border ${
-                          methodCategory === 'QRIS'
+                        <span className={`inline-flex px-2 py-0.5 text-[11px] font-bold uppercase rounded border ${methodCategory === 'QRIS'
                             ? 'bg-blue-500/10 text-blue-700 border-blue-500/30 dark:text-blue-400'
                             : methodCategory === 'Tabungan'
-                            ? 'bg-purple-500/10 text-purple-700 border-purple-500/30 dark:text-purple-400'
-                            : methodCategory === 'VA'
-                            ? 'bg-orange-500/10 text-orange-700 border-orange-500/30 dark:text-orange-400'
-                            : 'bg-emerald-500/10 text-emerald-700 border-emerald-500/30 dark:text-emerald-400'
-                        }`}>
+                              ? 'bg-purple-500/10 text-purple-700 border-purple-500/30 dark:text-purple-400'
+                              : methodCategory === 'VA'
+                                ? 'bg-orange-500/10 text-orange-700 border-orange-500/30 dark:text-orange-400'
+                                : 'bg-emerald-500/10 text-emerald-700 border-emerald-500/30 dark:text-emerald-400'
+                          }`}>
                           {metode}
                         </span>
                       </td>
@@ -775,20 +780,20 @@ export default function LaporanPage() {
                       </td>
                       <td className="p-3 text-center print:hidden">
                         <div className="flex items-center justify-center gap-1">
-                          <Button 
-                            variant="ghost" 
-                            size="icon" 
-                            className="h-8 w-8 text-primary hover:text-primary hover:bg-primary/10" 
-                            title="Lihat & Cetak Struk" 
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8 text-primary hover:text-primary hover:bg-primary/10"
+                            title="Lihat & Cetak Struk"
                             onClick={() => handleOpenStruk(item, { trxId, waktu, pembeli: pembeliNama, total, metode, warungId })}
                           >
                             <Receipt className="w-4 h-4" />
                           </Button>
-                          <Button 
-                            variant="ghost" 
-                            size="icon" 
-                            className="h-8 w-8 text-destructive hover:bg-destructive/10" 
-                            title="Hapus Transaksi" 
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8 text-destructive hover:bg-destructive/10"
+                            title="Hapus Transaksi"
                             onClick={() => handleDelete([trxId])}
                           >
                             <Trash2 className="w-4 h-4" />
@@ -808,20 +813,20 @@ export default function LaporanPage() {
               </tbody>
             </table>
           </div>
-          
+
           {totalPages > 0 && (
             <div className="flex items-center justify-between p-4 border-t-2 border-border bg-muted/20 print:hidden">
-              <Button 
-                variant="outline" 
-                disabled={currentPage === 1} 
+              <Button
+                variant="outline"
+                disabled={currentPage === 1}
                 onClick={() => setCurrentPage(p => p - 1)}
               >
                 Previous
               </Button>
               <span className="font-mono text-sm uppercase">Halaman {currentPage} dari {totalPages}</span>
-              <Button 
-                variant="outline" 
-                disabled={currentPage === totalPages} 
+              <Button
+                variant="outline"
+                disabled={currentPage === totalPages}
                 onClick={() => setCurrentPage(p => p + 1)}
               >
                 Next
@@ -830,11 +835,12 @@ export default function LaporanPage() {
           )}
         </div>
       )}
-    
+
       {/* MODAL LIHAT & CETAK STRUK TRANSAKSI */}
       {selectedStruk && (
         <>
-          <style dangerouslySetInnerHTML={{__html: `
+          <style dangerouslySetInnerHTML={{
+            __html: `
             @media print {
               @page {
                 size: 58mm auto;
@@ -874,7 +880,7 @@ export default function LaporanPage() {
                   <Receipt className="w-5 h-5" />
                   <h2 className="text-base font-black uppercase tracking-tight">STRUK TRANSAKSI</h2>
                 </div>
-                <button 
+                <button
                   onClick={() => setSelectedStruk(null)}
                   className="p-1 hover:bg-black/20 rounded transition-colors"
                 >
@@ -967,15 +973,15 @@ export default function LaporanPage() {
 
               {/* Tombol Aksi */}
               <div className="p-3 bg-muted/30 flex gap-2">
-                <Button 
-                  variant="outline" 
-                  className="flex-1 font-bold text-xs" 
+                <Button
+                  variant="outline"
+                  className="flex-1 font-bold text-xs"
                   onClick={() => setSelectedStruk(null)}
                 >
                   TUTUP
                 </Button>
-                <Button 
-                  className="flex-1 gap-2 font-bold text-xs" 
+                <Button
+                  className="flex-1 gap-2 font-bold text-xs"
                   onClick={() => window.print()}
                 >
                   <Printer className="w-4 h-4" /> CETAK STRUK
