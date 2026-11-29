@@ -4,7 +4,7 @@ import React, { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api/axios";
 import { useAuthStore } from "@/store/authStore";
-import { ShoppingBag, CheckCircle2, Clock, Check, RefreshCw } from "lucide-react";
+import { ShoppingBag, CheckCircle2, Clock, Check, RefreshCw, MessageSquare } from "lucide-react";
 import { toast } from "sonner";
 import { useAudio } from "@/hooks/useAudio";
 import { supabase } from "@/lib/supabase";
@@ -321,12 +321,23 @@ export default function PesananOnlinePage() {
                   ))}
                 </ul>
                 
-                {order.catatan && (
-                  <div className="mb-4 p-3 rounded-lg bg-amber-50 border border-amber-100 text-sm">
-                    <span className="font-bold text-amber-800 block mb-1">Catatan Pesanan:</span>
-                    <span className="text-amber-900">{order.catatan}</span>
-                  </div>
-                )}
+                {(() => {
+                  const catatanText = String(order.catatan || order.Catatan || '').trim();
+                  return catatanText ? (
+                    <div className="mb-4 p-3 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-sm">
+                      <div className="flex items-center gap-1.5 font-bold text-amber-800 dark:text-amber-300 mb-1">
+                        <MessageSquare className="w-3.5 h-3.5 shrink-0" />
+                        <span>Pesan / Catatan Wali:</span>
+                      </div>
+                      <p className="text-amber-950 dark:text-amber-100 whitespace-pre-wrap break-words">{catatanText}</p>
+                    </div>
+                  ) : (
+                    <div className="mb-4 px-3 py-2 rounded-lg bg-muted/40 border border-dashed border-border text-xs text-muted-foreground flex items-center gap-1.5">
+                      <MessageSquare className="w-3.5 h-3.5 opacity-60 shrink-0" />
+                      <span>Tidak ada pesan/catatan tambahan</span>
+                    </div>
+                  );
+                })()}
 
                 <div className="flex justify-between items-center pt-3 border-t font-bold mt-auto">
                   <span>Total</span>
